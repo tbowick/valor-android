@@ -1,6 +1,6 @@
 # Valor Android
 
-On de-Googled phones such as those running GrapheneOS, Brave depends on Google Play Services for passkeys and YubiKeys. Valor routes WebAuthn/FIDO2 through Android's system Credential Manager, so YubiKeys and third-party passkey providers such as Authnkey can work without Google.
+On de-Googled phones such as those running GrapheneOS, Brave still depends on Google Play Services for passkeys and YubiKeys. Valor routes WebAuthn/FIDO2 through Android's system Credential Manager, so YubiKeys and third-party passkey providers such as Authnkey can work without Google interference.
 
 Valor is for people who want Brave's browser on GrapheneOS or another de-Googled phone. It supports data sovereignty by giving people more choice in how they protect their information. It is working, still in testing, and being refined.
 
