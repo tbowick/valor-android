@@ -1,0 +1,9 @@
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Public key digest labels in the checked-in apksigner debug-output fixture are not secrets."
+condition = "AND"
+paths = ['''^scripts/tests/fixtures/apksigner-37-verify-debug\.txt$''']
+regexTarget = "line"
+regexes = ['''public key (SHA-256|SHA-1|MD5) digest:''']

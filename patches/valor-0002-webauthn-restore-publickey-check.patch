@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Valor Browser <valor-browser@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 22:30:00 -0700
+Subject: [PATCH 2/3] valor-0002: WebAuthn: keep the publicKey == null check on
+ Android 15+
+
+Vanadium patch 0246 skips the whole GMS gate in AuthenticatorImpl.getCredential
+on Android 15 and newer. That gate also contained one check that has nothing
+to do with Play Services: a request without publicKey is only valid as a
+password-only immediate request. A normal renderer never sends anything else,
+but a compromised one could reach handlePasswordOnlyImmediateRequest, which
+asserts that shape.
+
+Restore that single check after the downstream block, with the same status
+(NOT_IMPLEMENTED, so NotSupportedError) and metrics as upstream. On Android
+14 and older the original block already returns on this condition first, so
+this is unreachable there; on Android 15+ it restores upstream behaviour
+whether or not Play Services are present.
+---
+ .../components/webauthn/AuthenticatorImpl.java       | 12 ++++++++++++
+ 1 file changed, 12 insertions(+)
+
+diff --git a/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java b/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
+index f22bf23..6a71215 100644
+--- a/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
++++ b/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
+@@ -329,6 +329,18 @@ public final class AuthenticatorImpl implements Authenticator, AuthenticationCon
+                             AuthenticatorStatus.NOT_IMPLEMENTED, metrics));
+             return;
+         }
++        // Valor: the downstream change above also skips this GMS-independent
++        // check on Android 15+. Keep it: only password-only immediate requests
++        // may omit publicKey.
++        if (options.publicKey == null && !isPasswordOnlyFlux) {
++            mRequestCallback.onComplete(
++                    WebauthnRequestResponse.forFailedGetCredential(
++                            AuthenticatorStatus.NOT_IMPLEMENTED,
++                            new RequestMetrics.Builder()
++                                    .setGetAssertionOutcome(GetAssertionOutcome.OTHER_FAILURE)
++                                    .build()));
++            return;
++        }
+ 
+         if (mWebContents != null
+                 && options.mediation != Mediation.CONDITIONAL

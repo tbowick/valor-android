@@ -1,0 +1,12 @@
+# Valor Browser patch series, applied in this order by
+# scripts/04-apply-patches.sh to ~/<brave-build-dir>/brave-browser/src
+# (Chromium 156.0.8078.80, fb096c0011f9d50f0a264a9376420cdea9c421e3,
+# with brave-core v1.98.63, cc92146ef17860a4511f7de658b078128dbaad53).
+# valor-shields-* patches are rooted at src/brave (brave-core).
+0223-Enable-CredentialManager-APIs-for-all-apps-supportin.patch
+0246-Always-allow-platform-CredentialManager-calls-for-An.patch
+0253-Allow-registration-of-passkeys-regardless-of-residen.patch
+valor-0001-webauthn-no-gms-calls-without-play-services.patch
+valor-0002-webauthn-restore-publickey-check.patch
+valor-0003-webauthn-capabilities-without-play-services.patch
+valor-shields-0001-seed-default-filter-list-subscriptions.patch

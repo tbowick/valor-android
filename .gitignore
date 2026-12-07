@@ -1,0 +1,26 @@
+# keys and signing
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+signing.properties
+.env
+*.env
+# build output and checkouts
+out/
+src/
+brave-browser/
+*.apk
+*.aab
+*.idsig
+*.log
+# local tooling
+depot_tools/
+.cache/
+node_modules/
+# JVM crash files and core dumps (K7): may hold key material
+hs_err_pid*.log
+core
+core.[0-9]*

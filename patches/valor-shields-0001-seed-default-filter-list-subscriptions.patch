@@ -1,0 +1,183 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Valor Browser <valor-browser@users.noreply.github.com>
+Date: Tue, 3 Nov 2026 18:45:00 -0800
+Subject: [PATCH] valor-shields-0001: Shields: subscribe once to Brave's
+ default filter lists
+
+Valor has no Brave services key, so the adblock components (default lists
+from go-updater.brave.com) never arrive and Shields blocks almost nothing.
+Add the 30 sources of Brave's default-enabled, non-regional, non-iOS filter
+lists (list_catalog.json) as custom subscriptions, once, through the normal
+CreateSubscription path, right after the saved subscriptions are loaded. A
+local-state flag records that it ran, so a list the user removes is never
+added again, and a URL the user already has keeps its settings.
+
+Only URLs are shipped; each device fetches each list directly from its
+publisher under that list's license. Written against brave-core cc92146
+(v1.98.63); paths are relative to src/brave.
+---
+ .../content/browser/ad_block_service.cc       |  1 +
+ .../ad_block_subscription_service_manager.cc  | 21 +++++++
+ .../ad_block_subscription_service_manager.h   |  1 +
+ components/brave_shields/core/common/BUILD.gn |  1 +
+ .../brave_shields/core/common/pref_names.h    |  3 +
+ .../core/common/valor_default_subscriptions.h | 55 +++++++++++++++++++
+ 6 files changed, 82 insertions(+)
+
+diff --git a/components/brave_shields/content/browser/ad_block_service.cc b/components/brave_shields/content/browser/ad_block_service.cc
+index 903ee8f36d4..5bf012d820e 100644
+--- a/components/brave_shields/content/browser/ad_block_service.cc
++++ b/components/brave_shields/content/browser/ad_block_service.cc
+@@ -456,6 +456,7 @@ void RegisterPrefsForAdBlockService(PrefRegistrySimple* registry) {
+   registry->RegisterStringPref(prefs::kAdBlockCustomFilters, std::string());
+   registry->RegisterDictionaryPref(prefs::kAdBlockRegionalFilters);
+   registry->RegisterDictionaryPref(prefs::kAdBlockListSubscriptions);
++  registry->RegisterBooleanPref(prefs::kValorDefaultSubscriptionsSeeded, false);
+   registry->RegisterBooleanPref(prefs::kAdBlockCheckedDefaultRegion, false);
+   registry->RegisterBooleanPref(prefs::kAdBlockCheckedAllDefaultRegions, false);
+   registry->RegisterBooleanPref(prefs::kAdBlockOnlyModeEnabled, false);
+diff --git a/components/brave_shields/content/browser/ad_block_subscription_service_manager.cc b/components/brave_shields/content/browser/ad_block_subscription_service_manager.cc
+index 9066812ccd1..5a33e21de05 100644
+--- a/components/brave_shields/content/browser/ad_block_subscription_service_manager.cc
++++ b/components/brave_shields/content/browser/ad_block_subscription_service_manager.cc
+@@ -29,6 +29,7 @@
+ #include "brave/components/brave_shields/core/common/adblock/rs/src/lib.rs.h"
+ #include "brave/components/brave_shields/core/common/brave_shield_constants.h"
+ #include "brave/components/brave_shields/core/common/pref_names.h"
++#include "brave/components/brave_shields/core/common/valor_default_subscriptions.h"
+ #include "components/prefs/pref_service.h"
+ #include "components/prefs/scoped_user_pref_update.h"
+ #include "crypto/sha2.h"
+@@ -345,6 +346,7 @@ void AdBlockSubscriptionServiceManager::OnGetDownloadManager(
+ 
+   download_manager_->CancelAllPendingDownloads();
+   LoadSubscriptionServices();
++  SeedValorDefaultSubscriptions();
+ 
+   subscription_update_timer_->Schedule(
+       kListCheckInitialDelay, kListRetryInterval,
+@@ -451,6 +453,25 @@ void AdBlockSubscriptionServiceManager::LoadSubscriptionServices() {
+   }
+ }
+ 
++// Valor: add Brave's default lists once, after the saved subscriptions are
++// loaded. A URL already in the pref keeps the user's settings, and a list the
++// user removes later is never added again.
++void AdBlockSubscriptionServiceManager::SeedValorDefaultSubscriptions() {
++  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++  if (!local_state_ ||
++      local_state_->GetBoolean(prefs::kValorDefaultSubscriptionsSeeded)) {
++    return;
++  }
++  for (std::string_view url : kValorDefaultSubscriptionUrls) {
++    const GURL sub_url(url);
++    if (!local_state_->GetDict(prefs::kAdBlockListSubscriptions)
++             .contains(sub_url.spec())) {
++      CreateSubscription(sub_url);
++    }
++  }
++  local_state_->SetBoolean(prefs::kValorDefaultSubscriptionsSeeded, true);
++}
++
+ // Updates preferences to reflect a new state for the specified filter list
+ // subscription. Creates the entry if it does not yet exist.
+ void AdBlockSubscriptionServiceManager::UpdateSubscriptionPrefs(
+diff --git a/components/brave_shields/content/browser/ad_block_subscription_service_manager.h b/components/brave_shields/content/browser/ad_block_subscription_service_manager.h
+index fe8e59ce6c2..623a6be70fa 100644
+--- a/components/brave_shields/content/browser/ad_block_subscription_service_manager.h
++++ b/components/brave_shields/content/browser/ad_block_subscription_service_manager.h
+@@ -125,6 +125,7 @@ class AdBlockSubscriptionServiceManager {
+ 
+   bool initialized_;
+   void LoadSubscriptionServices();
++  void SeedValorDefaultSubscriptions();
+   void UpdateSubscriptionPrefs(const GURL& sub_url,
+                                const SubscriptionInfo& info);
+   void ClearSubscriptionPrefs(const GURL& sub_url);
+diff --git a/components/brave_shields/core/common/BUILD.gn b/components/brave_shields/core/common/BUILD.gn
+index 1e46ea08cd0..58659947f75 100644
+--- a/components/brave_shields/core/common/BUILD.gn
++++ b/components/brave_shields/core/common/BUILD.gn
+@@ -15,6 +15,7 @@ static_library("common") {
+     "features.cc",
+     "features.h",
+     "pref_names.h",
++    "valor_default_subscriptions.h",
+   ]
+ 
+   if (!is_android) {
+diff --git a/components/brave_shields/core/common/pref_names.h b/components/brave_shields/core/common/pref_names.h
+index 7ef5b3c83f4..7d2e88e0d6d 100644
+--- a/components/brave_shields/core/common/pref_names.h
++++ b/components/brave_shields/core/common/pref_names.h
+@@ -25,6 +25,9 @@ inline constexpr char kAdBlockRegionalFilters[] =
+     "brave.ad_block.regional_filters";
+ inline constexpr char kAdBlockListSubscriptions[] =
+     "brave.ad_block.list_subscriptions";
++// Valor: true once kValorDefaultSubscriptionUrls were added (local state).
++inline constexpr char kValorDefaultSubscriptionsSeeded[] =
++    "valor.ad_block.default_subscriptions_seeded";
+ inline constexpr char kAdBlockDebugMode[] = "brave.ad_block.debug_mode";
+ inline constexpr char kAdBlockDeveloperMode[] = "brave.ad_block.developer_mode";
+ 
+diff --git a/components/brave_shields/core/common/valor_default_subscriptions.h b/components/brave_shields/core/common/valor_default_subscriptions.h
+new file mode 100644
+index 00000000000..c474c65a926
+--- /dev/null
++++ b/components/brave_shields/core/common/valor_default_subscriptions.h
+@@ -0,0 +1,55 @@
++// Copyright (c) 2026 The Valor Browser Authors. All rights reserved.
++// This Source Code Form is subject to the terms of the Mozilla Public
++// License, v. 2.0. If a copy of the MPL was not distributed with this file,
++// You can obtain one at https://mozilla.org/MPL/2.0/.
++
++#ifndef BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_COMMON_VALOR_DEFAULT_SUBSCRIPTIONS_H_
++#define BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_COMMON_VALOR_DEFAULT_SUBSCRIPTIONS_H_
++
++#include <array>
++#include <string_view>
++
++namespace brave_shields {
++
++// Valor (valor-shields-0001): the sources of Brave's default-enabled,
++// non-regional, non-iOS filter lists (brave/adblock-resources
++// filter_lists/list_catalog.json, 2026-11-03). Valor can't get them as
++// components without Brave's services key, so they are added once as custom
++// subscriptions. Only the URLs are shipped; each list keeps its own license.
++inline constexpr auto kValorDefaultSubscriptionUrls =
++    std::to_array<std::string_view>({
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2020.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2021.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2022.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2023.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2024.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2025.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-2026.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/filters-general.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/badware.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/resource-abuse.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/unbreak.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/quick-fixes.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/ubo-link-shorteners.txt",
++        "https://easylist.to/easylist/easylist.txt",
++        "https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-agh-online.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-unbreak.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-specific.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-social.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-unbreak.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-android-specific.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-sugarcoat.txt",
++        "https://easylist.to/easylist/easyprivacy.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/privacy.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-firstparty-regional.txt",
++        "https://secure.fanboy.co.nz/fanboy-cookiemonster_ubo.txt",
++        "https://raw.githubusercontent.com/uBlockOrigin/uAssets/master/filters/annoyances-cookies.txt",
++        "https://raw.githubusercontent.com/brave/adblock-lists/master/brave-lists/brave-cookie-specific.txt",
++        "https://secure.fanboy.co.nz/fanboy-mobile-notifications.txt",
++    });
++
++}  // namespace brave_shields
++
++#endif  // BRAVE_COMPONENTS_BRAVE_SHIELDS_CORE_COMMON_VALOR_DEFAULT_SUBSCRIPTIONS_H_

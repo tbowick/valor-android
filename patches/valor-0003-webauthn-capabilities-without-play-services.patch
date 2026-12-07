@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Valor Browser <valor-browser@users.noreply.github.com>
+Date: Sat, 31 Oct 2026 22:30:00 -0700
+Subject: [PATCH 3/3] valor-0003: WebAuthn: report hybrid and conditional
+ create only with Play Services
+
+getClientCapabilities() reports hybridTransport and conditionalCreate as
+supported on the assumption that Google Play Services are present. Both
+features are only implemented through Play Services: hybrid (caBLE,
+phone-as-a-security-key) and conditional create (identity credentials API,
+which valor-0001 makes fail cleanly without Play Services).
+
+When Play Services aren't usable, report both as false so sites can feature
+detect correctly. The check is Fido2ApiCallHelper.arePlayServicesAvailable(),
+the same one Fido2CredentialRequest uses for mPlayServicesAvailable. When Play
+Services are usable it returns true and every reported value is unchanged.
+
+passkeyPlatformAuthenticator is deliberately left as upstream reports it.
+---
+ .../webauthn/AuthenticatorImpl.java           | 22 +++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java b/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
+index 6a71215..84be727 100644
+--- a/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
++++ b/components/webauthn/android/java/src/org/chromium/components/webauthn/AuthenticatorImpl.java
+@@ -423,11 +423,16 @@ public final class AuthenticatorImpl implements Authenticator, AuthenticationCon
+         capabilities.add(
+                 createWebAuthnClientCapability(
+                         AuthenticatorConstants.CAPABILITY_RELATED_ORIGINS, true));
++        // Valor: hybrid transport (phone-as-a-security-key) and conditional create are only
++        // implemented through Google Play Services. When Play Services aren't usable, report
++        // both as unsupported so sites don't offer flows that can only fail. When Play Services
++        // are usable, playServicesUsable is true and both values are exactly as upstream.
++        final boolean playServicesUsable = arePlayServicesUsable();
+         // This assumes GMSCore is available and up-to-date, hence this should report "true". This
+         // assumption should be revisited if it proves insufficient.
+         capabilities.add(
+                 createWebAuthnClientCapability(
+-                        AuthenticatorConstants.CAPABILITY_HYBRID_TRANSPORT, true));
++                        AuthenticatorConstants.CAPABILITY_HYBRID_TRANSPORT, playServicesUsable));
+         // passkeyPlatformAuthenticator is supported if (IsUVPAA OR hybridTransport) is supported.
+         // Since we assume that hybridTransport is always true on Android,
+         // passkeyPlatformAuthenticator is also always true.
+@@ -474,7 +479,10 @@ public final class AuthenticatorImpl implements Authenticator, AuthenticationCon
+                             capabilities.add(
+                                     createWebAuthnClientCapability(
+                                             AuthenticatorConstants.CAPABILITY_CONDITIONAL_CREATE,
+-                                            isUvpaa && couldSupportConditionalMediation()));
++                                            // Valor: see playServicesUsable above.
++                                            playServicesUsable
++                                                    && isUvpaa
++                                                    && couldSupportConditionalMediation()));
+                             capabilities.add(
+                                     createWebAuthnClientCapability(
+                                             AuthenticatorConstants.CAPABILITY_IMMEDIATE_GET,
+@@ -498,6 +506,16 @@ public final class AuthenticatorImpl implements Authenticator, AuthenticationCon
+                         });
+     }
+ 
++    // Valor: the same Play Services check Fido2CredentialRequest uses for
++    // mPlayServicesAvailable, so capability reporting and request routing agree.
++    private static boolean arePlayServicesUsable() {
++        try {
++            return Fido2ApiCallHelper.getInstance().arePlayServicesAvailable();
++        } catch (Exception e) {
++            return false;
++        }
++    }
++
+     // Helper function to create WebAuthnClientCapability instances
+     private WebAuthnClientCapability createWebAuthnClientCapability(
+             String name, boolean supported) {
