@@ -4,7 +4,7 @@ On de-Googled phones such as those running GrapheneOS, Brave depends on Google P
 
 Valor is for people who want Brave's browser on GrapheneOS or another de-Googled phone. It supports data sovereignty by giving people more choice in how they protect their information. It is working, still in testing, and being refined.
 
-One non-coder directs a team of AI agents, including Grok Bots and CLI coding agents, working like a small indie development team.
+The maintainer, tbowick, is a non-coder who built Valor by directing Grok Bot. Grok Bot manages a team of other AI agents, including CLI coding agents for code and review.
 
 Unofficial fork. Not affiliated with, endorsed by, or supported by Brave Software.
 
