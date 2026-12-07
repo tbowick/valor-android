@@ -1,12 +1,14 @@
 # Valor Android
 
+On de-Googled phones such as those running GrapheneOS, Brave depends on Google Play Services for passkeys and YubiKeys. Valor routes WebAuthn/FIDO2 through Android's system Credential Manager, so YubiKeys and third-party passkey providers such as Authnkey can work without Google.
+
+Valor is for people who want Brave's browser on GrapheneOS or another de-Googled phone. It supports data sovereignty by giving people more choice in how they protect their information. It is working, still in testing, and being refined.
+
+One non-coder directs a team of AI agents, including Grok Bots and CLI coding agents, working like a small indie development team.
+
 Unofficial fork. Not affiliated with, endorsed by, or supported by Brave Software.
 
 Maintainer: [tbowick](https://github.com/tbowick).
-
-Personal, private fork setup for Brave Browser on Android: a sideloadable arm64 APK for a Google-free GrapheneOS phone that routes WebAuthn/FIDO2 through Android's system Credential Manager instead of Google Play Services, so third-party passkey providers (e.g. Authnkey) and YubiKeys work.
-
-Not for public distribution.
 
 ## Constraints
 - Keep Brave's UI, Shields, profiles and overall experience. No other features.
@@ -72,4 +74,4 @@ Filter-list licenses (lists are referenced by URL, not shipped):
 - malware-filter URLhaus: CC0 / MIT, https://gitlab.com/malware-filter/urlhaus-filter
 - Brave adblock-lists: MPL-2.0, https://github.com/brave/adblock-lists
 
-The authoritative step-by-step record lives in the owner's private vault Build Log; `docs/` mirrors the public-safe parts.
+The project documentation holds the public build notes.
